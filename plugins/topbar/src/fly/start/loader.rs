@@ -189,18 +189,19 @@ pub fn load_apps() {
     // and repaint itself whole for each of them, in the middle of its own animation.
     let mut apps = APPS.lock().unwrap();
     let same = apps.len() == v.len() && apps.iter().zip(&v).all(|(a, b)| a.name == b.name && a.path == b.path);
-    let had: HashSet<&[u16]> = apps.iter().map(|a| a.path.as_slice()).collect();
-    let warm: Vec<Vec<u16>> = v.iter().filter(|a| !a.is_group && !had.contains(a.path.as_slice())).map(|a| a.path.clone()).collect();
-    if !same {
+    let warm: Vec<Vec<u16>> = if same {
+        Vec::new()
+    } else {
+        let had: HashSet<&[u16]> = apps.iter().map(|a| a.path.as_slice()).collect();
+        let paths = v.iter().filter(|a| !a.is_group && !had.contains(a.path.as_slice())).map(|a| a.path.clone()).collect();
         *apps = v;
         APPS_GEN.fetch_add(1, Release);
-    }
+        paths
+    };
     drop(apps);
     LAST_APPS_LOAD.store(unsafe { now_ms() }, Relaxed);
     APPS_LOADING.store(false, Release);
-    if same {
-        return;
-    }
+    if same { return; }
     for path in warm {
         enqueue_icon(path, px);
     }
