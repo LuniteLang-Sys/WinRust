@@ -8,10 +8,12 @@ thread_local! {
     pub(super) static SURFACE: std::cell::Cell<Option<(HBITMAP, i32, i32)>> = const { std::cell::Cell::new(None) };
 }
 
-/// Program icons of the Apps page by (file, index, size), kept for the process. None: asked for, not here yet; 0: the file has
+/// Program icons of the Apps page by (file, index, size), evicted on the UI thread. None: asked for, not here yet; 0: the file has
 /// no such icon.
 type IconKey = (String, i32, i32);
-static PROGRAM_ICONS: Mutex<BTreeMap<IconKey, Option<isize>>> = Mutex::new(BTreeMap::new());
+const PROGRAM_CAP: usize = 256;
+struct ProgramIcon { handle: Option<isize>, used: std::time::Instant }
+static PROGRAM_ICONS: Mutex<BTreeMap<IconKey, ProgramIcon>> = Mutex::new(BTreeMap::new());
 
 /// Loads icons in a thread of its own: the first look into a program's file waits for the virus scanner, half a second and
 /// more for a big one (#2183).
@@ -21,7 +23,10 @@ static WANTED: LazyLock<mpsc::Sender<IconKey>> = LazyLock::new(|| {
         for key in wanted {
             let mut ic: HICON = null_mut();
             let ok = unsafe { windows_sys::Win32::UI::Shell::SHDefExtractIconW(wide(&key.0).as_ptr(), key.1, 0, &mut ic, null_mut(), key.2 as u32 & 0xFFFF) } == 0;
-            PROGRAM_ICONS.lock().unwrap().insert(key, Some(if ok { ic as isize } else { 0 }));
+            // Pending entries are never evicted. Only the UI thread destroys a finished icon.
+            if let Some(entry) = PROGRAM_ICONS.lock().unwrap().get_mut(&key) {
+                entry.handle = Some(if ok { ic as isize } else { 0 });
+            }
             unsafe { InvalidateRect(MAIN.load(std::sync::atomic::Ordering::Relaxed) as HWND, null(), 0) };
         }
     });
@@ -32,12 +37,23 @@ static WANTED: LazyLock<mpsc::Sender<IconKey>> = LazyLock::new(|| {
 pub(super) unsafe fn program_icon(src: &Option<(String, i32)>, px: i32) -> HICON {
     let ic = src.as_ref().map_or(0, |(file, index)| {
         let key = (file.clone(), *index, px);
-        let known = PROGRAM_ICONS.lock().unwrap().get(&key).copied();
-        if known.is_none() {
-            PROGRAM_ICONS.lock().unwrap().insert(key.clone(), None);
-            let _ = WANTED.send(key);
+        let mut icons = PROGRAM_ICONS.lock().unwrap();
+        let used = std::time::Instant::now();
+        if let Some(entry) = icons.get_mut(&key) {
+            entry.used = used;
+            return entry.handle.unwrap_or(0);
         }
-        known.flatten().unwrap_or(0)
+        if icons.len() >= PROGRAM_CAP {
+            let oldest = icons.iter().filter(|(_, e)| e.handle.is_some()).min_by_key(|(_, e)| e.used);
+            let Some(old) = oldest.map(|(k, _)| k.clone()) else { return 0 };
+            if let Some(raw) = icons.remove(&old).and_then(|e| e.handle).filter(|&h| h != 0) {
+                unsafe { windows_sys::Win32::UI::WindowsAndMessaging::DestroyIcon(raw as HICON); }
+            }
+        }
+        icons.insert(key.clone(), ProgramIcon { handle: None, used });
+        drop(icons);
+        let _ = WANTED.send(key);
+        0
     });
     if ic == 0 { unsafe { LoadIconW(null_mut(), IDI_APPLICATION) } } else { ic as HICON }
 }
