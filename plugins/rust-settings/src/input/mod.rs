@@ -169,6 +169,9 @@ pub(super) unsafe fn display_or_mute(_hwnd: HWND, op: Op) {
             }
         }
         Op::BarFlag(id) => topbar_opts::toggle_flag(id),
+        Op::ShortcutArrows => {
+            if let Err(e) = winrust_common::shortcut_arrows::toggle() { note(e.to_string()); }
+        }
         Op::Terminal => {
             use winrust_common::terminal;
             let done = if terminal::enabled() {
