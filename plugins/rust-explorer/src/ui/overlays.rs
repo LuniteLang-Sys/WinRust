@@ -25,6 +25,7 @@ pub(crate) fn icon_x() -> i32 { sc(if checks::on() { 38 } else { 16 }) }
 /// Draws the shortcut arrow over the visible .lnk/.url rows, after the list painted them: details rows keep their icon
 /// at the column's offset, the other views are asked for the icon's rect (scrolling, grouping, zoom).
 pub(crate) unsafe fn draw_link_arrows(list: HWND, dc: HDC, cr: RECT, details: bool) {
+    if !crate::desk_arrow::visible() { return; }
     let (mut iw, mut ih) = (0, 0);
     if details {
         let himl = SendMessageW(list, LVM_GETIMAGELIST, LVSIL_SMALL as usize, 0);
@@ -34,7 +35,7 @@ pub(crate) unsafe fn draw_link_arrows(list: HWND, dc: HDC, cr: RECT, details: bo
     for i in in_view(list) {
         let link = ST.with(|c| c.try_borrow().ok().and_then(|st| {
             let r = st.rows.get(i as usize)?;
-            (!r.hdr && !(this_pc(&st.dir) && !searching()) && crate::desk_arrow::is_shortcut_name(&r.name)).then_some(())
+            (!r.hdr && (!this_pc(&st.dir) || searching()) && crate::desk_arrow::is_shortcut_name(&r.name)).then_some(())
         }).is_some());
         if !link { continue; }
         if details {
