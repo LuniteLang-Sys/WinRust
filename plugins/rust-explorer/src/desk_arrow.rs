@@ -5,6 +5,33 @@ use std::{cell::RefCell, collections::HashMap, ptr};
 use windows_sys::Win32::{Foundation::*, Graphics::{Gdi::HDC, GdiPlus::*}, System::LibraryLoader::*, UI::WindowsAndMessaging::*};
 use crate::{desk_icons, w};
 
+use std::sync::{OnceLock, atomic::{AtomicBool, Ordering::Relaxed}};
+
+use winrust_common::shortcut_arrows;
+pub(crate) use shortcut_arrows::{label, msg};
+
+fn flag() -> &'static AtomicBool {
+    static SHOW: OnceLock<AtomicBool> = OnceLock::new();
+    SHOW.get_or_init(|| AtomicBool::new(shortcut_arrows::visible()))
+}
+
+pub(crate) fn visible() -> bool { flag().load(Relaxed) }
+
+pub(crate) fn reload() {
+    use crate::*;
+    flag().store(shortcut_arrows::visible(), Relaxed);
+    let lists = ST.with_borrow(|s| [s.list, s.main_list, s.glist]);
+    for list in lists {
+        if !list.is_null() { unsafe { InvalidateRect(list, ptr::null(), 1); } }
+    }
+    if desk() { fences::refresh_look(); }
+}
+
+pub(crate) fn toggle(h: HWND) {
+    if let Err(e) = shortcut_arrows::toggle() { return crate::warn(h, &e.to_string()); }
+    reload();
+}
+
 struct CachedArrow { gp: *mut GpBitmap, _buf: Box<[u32]> }
 impl Drop for CachedArrow {
     fn drop(&mut self) { if !self.gp.is_null() { unsafe { GdipDisposeImage(self.gp as *mut GpImage); } } }
@@ -58,12 +85,13 @@ unsafe fn load_arrow(px: i32) -> Option<(Box<[u32]>, *mut GpBitmap)> {
 
 /// Cache-only lookup: callers holding a surface borrow call `ensure` before painting.
 pub(crate) fn get(px: i32) -> *mut GpBitmap {
+    if !visible() { return ptr::null_mut(); }
     ARROW.with_borrow(|m| m.get(&px).map_or(ptr::null_mut(), |c| c.gp))
 }
 
 /// The arrow bitmap for `px`, built once (never call inside a `SURFACE` borrow).
 pub(crate) unsafe fn ensure(px: i32) -> *mut GpBitmap {
-    if px <= 0 { return ptr::null_mut(); }
+    if px <= 0 || !visible() { return ptr::null_mut(); }
     let hit = get(px);
     if !hit.is_null() { return hit; }
     let Some((buf, gp)) = load_arrow(px) else { return ptr::null_mut(); };
@@ -101,13 +129,12 @@ mod tests {
             let (mut tok, mut inp): (usize, windows_sys::Win32::Graphics::GdiPlus::GdiplusStartupInput) = (0, std::mem::zeroed());
             inp.GdiplusVersion = 1;
             assert_eq!(windows_sys::Win32::Graphics::GdiPlus::GdiplusStartup(&mut tok, &inp, ptr::null_mut()), 0);
-            let _ = ensure(48);
-            let ok = ARROW.with_borrow(|m| {
-                let Some(c) = m.get(&48) else { return false; };
-                if c._buf.len() != 48 * 48 { return false; }
+            let ok = load_arrow(48).is_some_and(|(buf, gp)| {
+                GdipDisposeImage(gp.cast());
+                if buf.len() != 48 * 48 { return false; }
                 let (mut top, mut bottom_right, mut any) = (0usize, 0usize, 0usize);
                 for y in 0..48 { for x in 0..48 {
-                    if c._buf[y * 48 + x] >> 24 > 8 { any += 1; if y < 24 { top += 1; } else if x >= 24 { bottom_right += 1; } }
+                    if buf[y * 48 + x] >> 24 > 8 { any += 1; if y < 24 { top += 1; } else if x >= 24 { bottom_right += 1; } }
                 }}
                 any > 100 && top == 0 && bottom_right == 0
             });
