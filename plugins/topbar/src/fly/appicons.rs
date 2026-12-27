@@ -33,6 +33,7 @@ fn icon_worker() -> &'static (Mutex<IconQueue>, Condvar) {
         crate::shared::spawn(|| unsafe {
             let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
             let (lock, cvar) = ICON_WORK.get().unwrap();
+            let mut notified = 0;
             loop {
                 let item = {
                     let mut q = lock.lock().unwrap();
@@ -48,14 +49,15 @@ fn icon_worker() -> &'static (Mutex<IconQueue>, Condvar) {
                         if !ic.is_null() { DestroyIcon(ic); }
                         continue;
                     }
-                    ICON_DONE.lock().unwrap().push((item.0, ic as isize));
+                    let mut ready = ICON_DONE.lock().unwrap();
+                    ready.push((item.0, ic as isize));
+                    // One notification starts the timer that drains the entire batch.
+                    if ready.len() > 1 && notified != 0 && notified == START_HW.load(Relaxed) { continue; }
                 }
                 // Post for every finished icon: a single post that lands on a panel being closed (or is handled while
                 // the panel is not the current one) must not silence the worker for the rest of the session.
                 let hw = START_HW.load(Relaxed);
-                if hw != 0 {
-                    PostMessageW(hw as HWND, WM_APP_ICON, 0, 0);
-                }
+                notified = if hw != 0 && PostMessageW(hw as HWND, WM_APP_ICON, 0, 0) != 0 { hw } else { 0 };
             }
         });
         pair
