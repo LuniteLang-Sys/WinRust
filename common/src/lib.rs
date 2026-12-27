@@ -60,6 +60,7 @@ pub mod scrollbar;
 pub mod search;
 pub mod settings;
 pub mod shell_block;
+pub mod shortcut_arrows;
 pub mod shortcuts;
 pub mod startmenu;
 pub mod startup;
