@@ -28,7 +28,8 @@ pub(super) const TYPE_BADGES: usize = FIT_COLUMNS + 1;
 /// Menu id of "Item check boxes" (#2759).
 /// Menu id of "Always show icons, never thumbnails" (#2856).
 pub(super) const ICONS_ONLY: usize = TYPE_BADGES + 1;
-pub(super) const CHECKS: usize = ICONS_ONLY + 1;
+pub(super) const ARROWS: usize = ICONS_ONLY + 1;
+pub(super) const CHECKS: usize = ARROWS + 1;
 /// Picture sizes of the named icon views, in logical pixels.
 const VIEWS: [i32; 4] = [256, 96, 48, SMALL];
 
@@ -86,6 +87,7 @@ pub(super) unsafe fn append(m: HMENU) {
         menu::item(m, SMOOTH_SCROLL, "\u{E962}", ui::smooth_scroll::label(), ui::smooth_scroll::on());
         menu::item(m, NAV_ICONS, "\u{E790}", ui::nav_icons::label(), ui::nav_icons::on());
         menu::item(m, TYPE_BADGES, "\u{EB9F}", ui::type_badges::label(), ui::type_badges::on());
+        menu::item(m, ARROWS, "\u{E8A7}", desk_arrow::label(), desk_arrow::visible());
         menu::item(m, ICONS_ONLY, "\u{E8A5}", icons_only::label(), icons_only::on());
         ownstyle::append(m);
     }
@@ -114,6 +116,7 @@ pub(super) fn pick(h: HWND, id: usize) {
     if id == FIT_COLUMNS { return ui::fitted::toggle(); }
     if id == CHECKS { return ui::checks::toggle(); }
     if id == TYPE_BADGES { return ui::type_badges::toggle(h); }
+    if id == ARROWS { return desk_arrow::toggle(h); }
     if id == ICONS_ONLY { return icons_only::flip(h); }
     match id.checked_sub(FIRST).and_then(|i| VIEWS.get(i)) {
         Some(&size) => set_thumb_size(h, size),
@@ -145,7 +148,7 @@ mod tests {
     #[test]
     fn view_menu_ids_are_covered_and_disjoint_from_ownstyle() {
         let range = FIRST..=CHECKS;
-        for id in [FIRST, LIST, DETAILS, APPLY_ALL, COMPACT_VIEW, ZEBRA_ROWS, SMOOTH_SCROLL, NAV_ICONS, FIT_COLUMNS, TYPE_BADGES, ICONS_ONLY, CHECKS] {
+        for id in [FIRST, LIST, DETAILS, APPLY_ALL, COMPACT_VIEW, ZEBRA_ROWS, SMOOTH_SCROLL, NAV_ICONS, FIT_COLUMNS, TYPE_BADGES, ICONS_ONLY, ARROWS, CHECKS] {
             assert!(range.contains(&id), "{id} must stay inside FIRST..=CHECKS");
         }
         const { assert!(CHECKS < ownstyle::FIRST, "View menu ids must stay below ownstyle::FIRST") };
