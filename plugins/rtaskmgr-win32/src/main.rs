@@ -255,6 +255,7 @@ fn main() {
         search_rect: Cell::new(R::new(0, 0, 0, 0)),
         search_cue: Cell::new(cue),
         run_rect: Cell::new(R::new(0, 0, 0, 0)),
+        last_look: Cell::new(None),
         last_tick: Cell::new(Instant::now()),
         painted: RefCell::default(),
         dress: Cell::default(),
