@@ -185,13 +185,16 @@ impl App {
     }
 
     pub fn on_timer(&self) {
-        // the window icon follows the style and the variant (a no-op while they are unchanged)
-        if let Some(h) = self.win.handle.hwnd() {
-            winrust_common::icons::apply(h as _, 1);
+        let hidden = self.hidden();
+        // Broadcasts and restore still refresh immediately, independently of sampling speed.
+        if self.last_look.get().is_none_or(|at| at.elapsed() >= Duration::from_secs(if hidden { 5 } else { 1 })) {
+            self.last_look.set(Some(Instant::now()));
+            if let Some(h) = self.win.handle.hwnd() {
+                winrust_common::icons::apply(h as _, 1);
+            }
+            self.refresh_system_theme();
         }
-        // Elevated windows can miss appearance broadcasts from unelevated settings apps.
-        self.refresh_system_theme();
-        let Some(every) = Self::refresh_floor_ms(self.data.borrow().cfg.speed, self.hidden()) else { return };
+        let Some(every) = Self::refresh_floor_ms(self.data.borrow().cfg.speed, hidden) else { return };
         if self.last_tick.get().elapsed() >= Duration::from_millis(every) {
             self.last_tick.set(Instant::now());
             self.tick();
