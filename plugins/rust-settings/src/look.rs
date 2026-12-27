@@ -33,6 +33,7 @@ pub(super) fn personal_rows() -> Vec<Row> {
         Row::Cycle(label.into(), value, Op::Look(id))
     }
     vec![
+        Row::Switch(winrust_common::shortcut_arrows::label().into(), || Some(winrust_common::shortcut_arrows::visible()), Op::ShortcutArrows),
         Row::Hint(
             Box::new(Row::Switch(
                 t!("Фон «Аврора»", "Aurora background", ja: "オーロラ背景", pt: "Fundo Aurora", zh: "极光背景", cs: "Pozadí Aurora", es: "Fondo Aurora", de: "Aurora-Hintergrund", fr: "Arrière-plan Aurora", tr: "Aurora arka planı", tw: "極光背景", ko: "오로라 배경", uk: "Тло «Аврора»", pl: "Tło „Zorza”").into(),
@@ -321,6 +322,7 @@ mod tests {
     #[test]
     fn personal_rows_includes_aurora_switch() {
         let rows = personal_rows();
+        assert!(rows.iter().any(|r| matches!(r, Row::Switch(_, _, Op::ShortcutArrows))));
         assert!(rows.iter().any(|r| matches!(r, Row::Hint(inner, _) if matches!(inner.as_ref(), Row::Switch(_, _, Op::Aurora)))));
         assert!(rows.iter().any(|r| find::label(r) == Some("Фон «Аврора»")));
     }
