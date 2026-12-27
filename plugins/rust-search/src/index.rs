@@ -146,6 +146,11 @@ impl Index {
         }
         let limit = arena_limit.min(MAX_ARENA);
         let old = self.ents.get(rec).map_or(0, |e| e.len as usize);
+        // USN often repeats a record without changing the name. Reuse its bytes on moves too.
+        if old != 0 && old == name.len() && self.name(&self.ents[rec]) == name {
+            self.ents[rec].parent = (parent & REC_MASK) as u32;
+            return;
+        }
         if !arena_fits(self.arena.len(), name.len(), limit) {
             if self.garbage == 0 && old == 0 {
                 return;
@@ -254,7 +259,7 @@ impl Index {
 
     /// Drop the slack left by growth; call once after the initial scan.
     pub(crate) fn shrink(&mut self) {
-        self.compact();
+        if self.garbage != 0 { self.compact(); }
         self.ents.shrink_to_fit();
         self.arena.shrink_to_fit();
         self.links.shrink_to_fit();
@@ -265,6 +270,14 @@ impl Index {
 #[cfg(test)]
 mod tests {
     use super::{*, snapshot::{HEADER, MAGIC}};
+
+    #[test]
+    fn repeated_moves_reuse_the_name() {
+        let mut idx = Index::new();
+        for parent in 2..1000 { idx.insert(1, parent, "notes.txt"); }
+        assert_eq!(idx.get(1), Some((999, "notes.txt")));
+        assert_eq!((idx.arena.len(), idx.garbage), (9, 0));
+    }
 
     #[test]
     fn scan_grows_by_half_then_in_chunks() {
