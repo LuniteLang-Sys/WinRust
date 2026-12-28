@@ -77,6 +77,10 @@ unsafe fn label_logfont(dpi: u32, query_dpi: u32) -> LOGFONTW {
     let scale = dpi.max(96) as f32 / 96.0;
     let physical = (lf.lfHeight.abs() as f32 * scale).round() as i32;
     let h = crate::desk_metrics::label_font_px(physical, scale).round() as i32;
+    // Transparent label masks need grayscale coverage, not subpixel colour.
+    if lf.lfQuality == windows_sys::Win32::Graphics::Gdi::CLEARTYPE_QUALITY || lf.lfQuality == 0 {
+        lf.lfQuality = windows_sys::Win32::Graphics::Gdi::ANTIALIASED_QUALITY;
+    }
     lf.lfHeight = -crate::desk_metrics::scaled_label_px(h, label).clamp(9, 96);
     let key = font_key(&face, query_dpi, label);
     let changed = FONT_KEY.with_borrow_mut(|prev| { if *prev == key { false } else { *prev = key; true } });
