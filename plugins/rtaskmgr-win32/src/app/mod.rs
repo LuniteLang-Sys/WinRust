@@ -241,6 +241,7 @@ pub struct App {
     pub search_rect: Cell<R>,
     pub search_cue: Cell<&'static str>,
     pub run_rect: Cell<R>,
+    pub last_look: Cell<Option<Instant>>,
     pub last_tick: Cell<Instant>,
     /// What the table on screen shows, part by part.
     pub painted: RefCell<Vec<looks::Look>>,
